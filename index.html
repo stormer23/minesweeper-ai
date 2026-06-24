@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Minesweeper</title>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;800&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-color: #0f172a;
+            --glass-bg: rgba(30, 41, 59, 0.7);
+            --glass-border: rgba(255, 255, 255, 0.1);
+            --cell-hidden: rgba(255, 255, 255, 0.05);
+            --cell-hidden-hover: rgba(255, 255, 255, 0.1);
+            --cell-revealed: rgba(0, 0, 0, 0.2);
+            --primary: #3b82f6;
+            --primary-hover: #2563eb;
+            --danger: #ef4444;
+            --danger-hover: #dc2626;
+            --text: #f8fafc;
+        }
+
+        body {
+            margin: 0;
+            padding: 40px 20px;
+            box-sizing: border-box;
+            min-height: 100vh;
+            background: radial-gradient(circle at top left, #1e1b4b, var(--bg-color), #020617);
+            font-family: 'Outfit', sans-serif;
+            color: var(--text);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            overflow-x: hidden;
+            overflow-y: auto;
+        }
+
+        /* Ambient glowing orbs */
+        .orb {
+            position: absolute;
+            border-radius: 50%;
+            filter: blur(80px);
+            z-index: -1;
+            opacity: 0.5;
+        }
+        .orb-1 {
+            width: 300px; height: 300px;
+            background: #4f46e5;
+            top: 10%; left: 20%;
+            animation: float 8s ease-in-out infinite;
+        }
+        .orb-2 {
+            width: 400px; height: 400px;
+            background: #db2777;
+            bottom: 10%; right: 20%;
+            animation: float 10s ease-in-out infinite reverse;
+        }
+
+        @keyframes float {
+            0% { transform: translateY(0px) scale(1); }
+            50% { transform: translateY(-30px) scale(1.05); }
+            100% { transform: translateY(0px) scale(1); }
+        }
+
+        .container {
+            background: var(--glass-bg);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid var(--glass-border);
+            border-radius: 24px;
+            padding: 40px;
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 24px;
+            position: relative;
+        }
+
+        h1 {
+            margin: 0;
+            font-size: 2.5rem;
+            font-weight: 800;
+            background: linear-gradient(to right, #60a5fa, #c084fc);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            text-shadow: 0 0 20px rgba(96, 165, 250, 0.3);
+        }
+
+        .controls {
+            display: flex;
+            gap: 16px;
+            align-items: center;
+            background: rgba(0,0,0,0.2);
+            padding: 12px 24px;
+            border-radius: 100px;
+            border: 1px solid var(--glass-border);
+        }
+
+        .control-group {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-weight: 600;
+        }
+
+        input[type="number"] {
+            width: 50px;
+            background: rgba(0,0,0,0.3);
+            border: 1px solid var(--glass-border);
+            color: white;
+            padding: 6px 10px;
+            border-radius: 8px;
+            font-family: inherit;
+            font-weight: 600;
+            text-align: center;
+            outline: none;
+            transition: border-color 0.2s;
+        }
+        input[type="number"]:focus {
+            border-color: var(--primary);
+        }
+
+        button {
+            background: var(--primary);
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 100px;
+            font-family: inherit;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        button:hover {
+            background: var(--primary-hover);
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(59, 130, 246, 0.4);
+        }
+
+        button:active {
+            transform: translateY(0);
+        }
+
+        .btn-danger {
+            background: var(--danger);
+        }
+        .btn-danger:hover {
+            background: var(--danger-hover);
+            box-shadow: 0 4px 12px rgba(239, 68, 68, 0.4);
+        }
+
+        .btn-hint {
+            background: linear-gradient(135deg, #8b5cf6, #d946ef);
+        }
+        .btn-hint:hover {
+            background: linear-gradient(135deg, #7c3aed, #c026d3);
+            box-shadow: 0 4px 12px rgba(217, 70, 239, 0.4);
+        }
+
+        .game-status {
+            font-size: 1.2rem;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            height: 24px;
+        }
+        .status-won { color: #4ade80; text-shadow: 0 0 10px rgba(74, 222, 128, 0.5); }
+        .status-lost { color: #f87171; text-shadow: 0 0 10px rgba(248, 113, 113, 0.5); }
+
+        #board {
+            display: grid;
+            gap: 4px;
+            background: rgba(0, 0, 0, 0.3);
+            padding: 8px;
+            border-radius: 16px;
+            border: 1px solid var(--glass-border);
+            user-select: none;
+        }
+
+        .cell {
+            width: 40px;
+            height: 40px;
+            border-radius: 8px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.1rem;
+            font-weight: 800;
+            cursor: pointer;
+            transition: all 0.15s ease;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .cell-hidden {
+            background: var(--cell-hidden);
+            border: 1px solid rgba(255,255,255,0.05);
+            box-shadow: inset 0 2px 4px rgba(255,255,255,0.05);
+        }
+        .cell-hidden:hover {
+            background: var(--cell-hidden-hover);
+            transform: scale(1.05);
+            z-index: 2;
+        }
+
+        .cell-revealed {
+            background: var(--cell-revealed);
+            box-shadow: inset 0 2px 4px rgba(0,0,0,0.3);
+            cursor: default;
+        }
+
+        .cell-flag {
+            background: var(--cell-hidden);
+        }
+        
+        .cell-mine {
+            background: rgba(239, 68, 68, 0.2) !important;
+            border: 1px solid rgba(239, 68, 68, 0.5);
+            box-shadow: 0 0 15px rgba(239, 68, 68, 0.4);
+            animation: pulse-mine 2s infinite;
+        }
+
+        @keyframes pulse-mine {
+            0% { box-shadow: 0 0 15px rgba(239, 68, 68, 0.4); }
+            50% { box-shadow: 0 0 25px rgba(239, 68, 68, 0.8); }
+            100% { box-shadow: 0 0 15px rgba(239, 68, 68, 0.4); }
+        }
+
+        .prob-overlay {
+            position: absolute;
+            inset: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.75rem;
+            font-weight: 800;
+            color: white;
+            text-shadow: 0 1px 3px rgba(0,0,0,0.8);
+            pointer-events: none;
+            backdrop-filter: blur(2px);
+            -webkit-backdrop-filter: blur(2px);
+        }
+
+        /* Number Colors */
+        .num-1 { color: #60a5fa; }
+        .num-2 { color: #4ade80; }
+        .num-3 { color: #f87171; }
+        .num-4 { color: #c084fc; }
+        .num-5 { color: #fbbf24; }
+        .num-6 { color: #2dd4bf; }
+        .num-7 { color: #a1a1aa; }
+        .num-8 { color: #f43f5e; }
+
+    </style>
+</head>
+<body>
+
+    <div class="orb orb-1"></div>
+    <div class="orb orb-2"></div>
+
+    <div class="container">
+        <h1>Minesweeper</h1>
+
+        <div class="controls">
+            <div class="control-group">
+                <label>W</label>
+                <input type="number" id="width" value="8" min="5" max="30">
+            </div>
+            <div class="control-group">
+                <label>H</label>
+                <input type="number" id="height" value="8" min="5" max="30">
+            </div>
+            <div class="control-group">
+                <label>Mines</label>
+                <input type="number" id="mines" value="10" min="1">
+            </div>
+            <button onclick="startGame()">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.5 2v6h-6M2.13 15.57a9 9 0 1 0 3.1-10.25L2 8"/></svg>
+                Restart
+            </button>
+            <button class="btn-hint" onclick="solveProbabilities()">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+                Hint
+            </button>
+        </div>
+
+        <div id="gameStatus" class="game-status"></div>
+
+        <div id="board" oncontextmenu="return false;"></div>
+    </div>
+
+    <script>
+        const API = 'http://localhost:8080';
+        let width = 8, height = 8;
+
+        async function postData(url = '', data = {}) {
+            const response = await fetch(url, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(data)
+            });
+            return response.json();
+        }
+
+        async function startGame() {
+            const w = parseInt(document.getElementById('width').value);
+            const h = parseInt(document.getElementById('height').value);
+            const m = parseInt(document.getElementById('mines').value);
+            
+            try {
+                const res = await postData(`${API}/start`, { width: w, height: h, total_mines: m });
+                width = res.width;
+                height = res.height;
+                renderBoard(res.board, res.state);
+            } catch (err) {
+                console.error(err);
+                alert('Could not connect to the C++ server. Is it running on port 8080?');
+            }
+        }
+
+        async function clickCell(x, y) {
+            try {
+                const res = await postData(`${API}/click`, { x, y });
+                renderBoard(res.board, res.state);
+            } catch (err) {
+                console.error(err);
+            }
+        }
+
+        async function flagCell(x, y) {
+            try {
+                const res = await postData(`${API}/flag`, { x, y });
+                renderBoard(res.board, res.state);
+            } catch (err) {
+                console.error(err);
+            }
+        }
+
+        async function solveProbabilities() {
+            try {
+                const response = await fetch(`${API}/solve`);
+                const data = await response.json();
+                if (data.probabilities) {
+                    const cells = document.querySelectorAll('.cell');
+                    data.probabilities.forEach((prob, i) => {
+                        if (prob >= 0) { // Only if not revealed
+                            const cell = cells[i];
+                            
+                            // Remove existing overlay if any
+                            const existing = cell.querySelector('.prob-overlay');
+                            if (existing) existing.remove();
+
+                            if (cell.classList.contains('cell-hidden') || cell.classList.contains('cell-flag')) {
+                                const overlay = document.createElement('div');
+                                overlay.className = 'prob-overlay';
+                                overlay.innerText = `${prob.toFixed(0)}%`;
+                                
+                                let r, g, b = 0;
+                                if (prob < 50) {
+                                    r = Math.floor((prob / 50) * 255);
+                                    g = 255;
+                                } else {
+                                    r = 255;
+                                    g = Math.floor((1 - (prob - 50) / 50) * 255);
+                                }
+                                overlay.style.background = `rgba(${r}, ${g}, ${b}, 0.5)`;
+                                cell.appendChild(overlay);
+                            }
+                        }
+                    });
+                }
+            } catch (err) {
+                console.error(err);
+            }
+        }
+
+        function renderBoard(boardData, state) {
+            const boardEl = document.getElementById('board');
+            boardEl.style.gridTemplateColumns = `repeat(${width}, 40px)`;
+            boardEl.innerHTML = '';
+
+            const statusEl = document.getElementById('gameStatus');
+            if (state === 'won') {
+                statusEl.innerText = 'MISSION ACCOMPLISHED';
+                statusEl.className = 'game-status status-won';
+            } else if (state === 'lost') {
+                statusEl.innerText = 'CRITICAL FAILURE';
+                statusEl.className = 'game-status status-lost';
+            } else {
+                statusEl.innerText = '';
+                statusEl.className = 'game-status';
+            }
+
+            for (let i = 0; i < boardData.length; i++) {
+                const cell = document.createElement('div');
+                cell.className = 'cell';
+                
+                const x = i % width;
+                const y = Math.floor(i / width);
+                
+                const val = boardData[i];
+                
+                if (val === -2) {
+                    cell.classList.add('cell-hidden');
+                } else if (val === -1) {
+                    cell.classList.add('cell-flag');
+                    cell.innerHTML = '🚩';
+                } else if (val === -3) {
+                    cell.classList.add('cell-mine');
+                    cell.innerHTML = '💣';
+                } else {
+                    cell.classList.add('cell-revealed');
+                    if (val > 0) {
+                        cell.innerText = val;
+                        cell.classList.add(`num-${val}`);
+                    }
+                }
+
+                if (state === 'playing') {
+                    cell.addEventListener('click', (e) => {
+                        // Avoid trigger if right clicking
+                        clickCell(x, y);
+                    });
+                    cell.addEventListener('contextmenu', (e) => {
+                        e.preventDefault();
+                        flagCell(x, y);
+                    });
+                } else {
+                    // Prevent right click menu on board even when game ends
+                    cell.addEventListener('contextmenu', (e) => e.preventDefault());
+                }
+
+                boardEl.appendChild(cell);
+            }
+        }
+
+        // Initialize
+        startGame();
+    </script>
+</body>
+</html>
